@@ -8,6 +8,28 @@ import { runPlan, type OpenDeps, type OpenResult } from './execute';
 import { selectOpeners } from './openers';
 import type { AndroidIntentAttempt, DeviceContext, OpenerPlan, OpenTarget } from './types';
 
+export type LastRouteRead =
+  | { status: 'empty' }
+  | { status: 'ok'; id: string; label: string }
+  | { status: 'error' };
+
+/** Last attempt that actually started a Settings screen, including widget taps. */
+export function readLastRoute(): LastRouteRead {
+  if (Platform.OS !== 'android' || !DevSettingsLauncher) return { status: 'empty' };
+  try {
+    const raw = DevSettingsLauncher.getLastRoute();
+    if (!raw) return { status: 'empty' };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { status: 'error' };
+    const id = 'id' in parsed && typeof parsed.id === 'string' ? parsed.id : '';
+    const label = 'label' in parsed && typeof parsed.label === 'string' ? parsed.label : '';
+    if (!id) return { status: 'error' };
+    return { status: 'ok', id, label: label || id };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
 export function readDevOptionsEnabled(): boolean | null {
   if (Platform.OS !== 'android' || !DevSettingsLauncher) return null;
   try {
@@ -37,7 +59,9 @@ export function planFor(target: OpenTarget, ctx: DeviceContext = getDeviceContex
  * exists, so "no rejection within ~1.2 s" is treated as success.
  */
 async function startViaIntentLauncher(a: AndroidIntentAttempt): Promise<boolean> {
-  if (a.componentExtra) return false; // Parcelable extras unsupported there
+  // This fallback cannot carry highlight or fragment extras. Starting anyway would
+  // open the wrong page and stop the chain.
+  if (a.componentExtra || a.extras) return false;
   const launched = IntentLauncher.startActivityAsync(a.action, {
     packageName: a.packageName,
     className: a.className,
