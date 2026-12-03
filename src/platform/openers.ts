@@ -32,7 +32,24 @@ export const ACTIONS = {
 export const SETTINGS_HIGHLIGHT = {
   FRAGMENT_ARGS_KEY: ':settings:fragment_args_key',
   SHOW_FRAGMENT_ARGS: ':settings:show_fragment_args',
+  /** Opens a specific Settings fragment instead of the activity's default page. */
+  SHOW_FRAGMENT: ':settings:show_fragment',
 } as const;
+
+/**
+ * Samsung Software information fragments. Class names, not translated titles.
+ * `modern` is the One UI 5+ package; `legacy` is the older One UI class.
+ */
+export const SAMSUNG_SOFTWARE_FRAGMENTS = {
+  modern: 'com.samsung.android.settings.deviceinfo.softwareinfo.SoftwareInfoSettings',
+  legacy: 'com.samsung.android.settings.deviceinfo.SoftwareInfoSettings',
+} as const;
+
+/** Preference key of the Software information row on Samsung About phone. */
+export const SAMSUNG_SOFTWARE_ROW_KEY = 'software_info';
+
+/** Samsung intent-filter action seen on Settings manifests that host Software information. */
+export const SAMSUNG_SOFTWARE_INFO_ACTION = 'com.samsung.android.settings.SOFTWARE_INFORMATION';
 
 /**
  * Preference key for the Build number row.
@@ -56,6 +73,13 @@ export function highlightPreferenceExtras(preferenceKey: string): IntentExtras {
 }
 
 const BUILD_NUMBER_EXTRAS = highlightPreferenceExtras(BUILD_NUMBER_PREFERENCE_KEY);
+
+function withShowFragment(base: IntentExtras, fragmentClass: string): IntentExtras {
+  return {
+    strings: { ...(base.strings ?? {}), [SETTINGS_HIGHLIGHT.SHOW_FRAGMENT]: fragmentClass },
+    bundles: base.bundles,
+  };
+}
 
 /** Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS — the public, documented intent. */
 export const DEV_OPTIONS_ACTION: AndroidIntentAttempt = {
@@ -141,26 +165,89 @@ export const SAMSUNG_DEV_OPTIONS_COMPONENT: AndroidIntentAttempt = {
   label: 'Developer options (Samsung Settings component)',
 };
 
+export const SAMSUNG_ABOUT_HINT =
+  'Opened About phone. Tap Software information, then Build number 7 times.';
+
+/** Used when the host activity might ignore the fragment and show About phone. */
+export const SAMSUNG_FRAGMENT_HINT =
+  'If this is not Software information, tap that row, then Build number 7 times.';
+
 /**
- * One UI Software information, where Build number actually lives (About phone only
- * links here). Samsung Settings exports `Settings$SoftwareInformationActivity`
- * (`com.android.settings` manifest; Pithus decompiles). The fragment behind it is
- * `com.samsung.android.settings.deviceinfo.softwareinfo.SoftwareInfoSettings`
- * (older builds: `...deviceinfo.SoftwareInfoSettings`). `SubSettings` is not
- * exported, so the activity is the component to launch. `Settings$SoftwareInfoSettingsActivity`
- * is not that activity, which is why the tap used to land on About phone.
+ * Dedicated Software information activities, then fragment routes, oldest names included.
+ * `Settings$SoftwareInformationActivity` is the exported activity on One UI 3–6 Settings
+ * dumps. One UI 8 may omit it or leave it unexported; each candidate is skipped unless
+ * the package manager can resolve an exported activity. `SubSettings` is not exported,
+ * so it is not used.
  */
-export const SAMSUNG_SOFTWARE_INFO: AndroidIntentAttempt = {
-  kind: 'androidIntent',
-  id: 'samsung.softwareInfo',
-  label: 'Software information (Samsung)',
-  action: 'android.intent.action.MAIN',
-  packageName: SETTINGS_PKG,
-  className: 'com.android.settings.Settings$SoftwareInformationActivity',
-  extras: BUILD_NUMBER_EXTRAS,
-  requires: 'devOptionsDisabled',
-  hint: BUILD_NUMBER_HINT,
-  bestEffort: true,
+function samsungSoftwareRoute(
+  id: string,
+  label: string,
+  fragment: string,
+  target: { className?: string; action?: string },
+  hint: string = BUILD_NUMBER_HINT,
+): AndroidIntentAttempt {
+  return {
+    kind: 'androidIntent',
+    id,
+    label,
+    action: target.action ?? 'android.intent.action.MAIN',
+    packageName: SETTINGS_PKG,
+    className: target.className,
+    extras: withShowFragment(BUILD_NUMBER_EXTRAS, fragment),
+    requires: 'devOptionsDisabled',
+    hint,
+    bestEffort: true,
+  };
+}
+
+export const SAMSUNG_SOFTWARE_ROUTES: AndroidIntentAttempt[] = [
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.activity',
+    'Software information',
+    SAMSUNG_SOFTWARE_FRAGMENTS.modern,
+    { className: 'com.android.settings.Settings$SoftwareInformationActivity' },
+  ),
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.legacyFragment',
+    'Software information (older page)',
+    SAMSUNG_SOFTWARE_FRAGMENTS.legacy,
+    { className: 'com.android.settings.Settings$SoftwareInformationActivity' },
+  ),
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.altActivity',
+    'Software information (alternate)',
+    SAMSUNG_SOFTWARE_FRAGMENTS.modern,
+    { className: 'com.android.settings.Settings$SoftwareInfoSettingsActivity' },
+  ),
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.action',
+    'Software information (Samsung action)',
+    SAMSUNG_SOFTWARE_FRAGMENTS.modern,
+    { action: SAMSUNG_SOFTWARE_INFO_ACTION },
+  ),
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.myDeviceFragment',
+    'Software information (via About phone)',
+    SAMSUNG_SOFTWARE_FRAGMENTS.modern,
+    { className: 'com.android.settings.Settings$MyDeviceInfoActivity' },
+    SAMSUNG_FRAGMENT_HINT,
+  ),
+  samsungSoftwareRoute(
+    'samsung.softwareInfo.deviceInfoFragment',
+    'Software information (device info)',
+    SAMSUNG_SOFTWARE_FRAGMENTS.modern,
+    { className: 'com.android.settings.Settings$DeviceInfoSettingsActivity' },
+    SAMSUNG_FRAGMENT_HINT,
+  ),
+];
+
+/** About phone, scrolled to the Software information row (not Build number — that row is one level down). */
+export const SAMSUNG_ABOUT_PHONE: AndroidIntentAttempt = {
+  ...DEVICE_INFO,
+  id: 'samsung.aboutPhone',
+  label: 'About phone',
+  extras: highlightPreferenceExtras(SAMSUNG_SOFTWARE_ROW_KEY),
+  hint: SAMSUNG_ABOUT_HINT,
 };
 
 // iOS ------------------------------------------------------------------------
@@ -208,8 +295,8 @@ export const OPENER_TABLE: OpenerEntry[] = [
       developerOptions: [
         DEV_OPTIONS_ACTION,
         SAMSUNG_DEV_OPTIONS_COMPONENT,
-        SAMSUNG_SOFTWARE_INFO,
-        DEVICE_INFO,
+        ...SAMSUNG_SOFTWARE_ROUTES,
+        SAMSUNG_ABOUT_PHONE,
         SETTINGS_ROOT,
       ],
     },

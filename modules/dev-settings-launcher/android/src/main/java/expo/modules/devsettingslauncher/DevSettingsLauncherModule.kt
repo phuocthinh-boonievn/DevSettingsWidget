@@ -26,5 +26,10 @@ class DevSettingsLauncherModule : Module() {
     Function("runPlan") { planJson: String ->
       AttemptRunner.run(context, planJson)?.optString("id")
     }
+
+    /** JSON `{id, label, at}` of the last route that started, or null. */
+    Function("getLastRoute") {
+      AttemptRunner.getLastRoute(context)
+    }
   }
 }

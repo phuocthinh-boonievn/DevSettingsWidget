@@ -41,7 +41,7 @@ A tap does not open this app. It starts the first Settings screen in the plan th
 
 **Developer options on:** the public Developer options screen, then About phone, then Settings.
 
-**Developer options off (Samsung):** **About phone → Software information**, scrolled to **Build number**. The toast says **Tap Build number 7 times**. If that screen is missing, About phone with the same highlight, then Settings.
+**Developer options off (Samsung):** several Software information routes are tried first. The toast is **Tap Build number 7 times** only when one of those routes starts. If none of them exists on the phone, About phone opens instead, and the toast says to tap **Software information**, then **Build number** 7 times. The in-app screen shows which route actually opened, including after a widget tap.
 
 **Developer options off (other Android):** About phone, scrolled to **Build number**, with the same toast, then Settings.
 

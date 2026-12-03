@@ -27,7 +27,11 @@ export function DevSettingsWidget({ ctx, dark = false, height = 110 }: Props) {
   const sub = dark ? '#9AA4B2' : '#5B6573';
   const accent = '#2F7DF6';
   const status =
-    ctx.devOptionsEnabled === null ? 'Tap to open' : ctx.devOptionsEnabled ? 'Enabled · tap to open' : 'Off · tap to enable';
+    ctx.devOptionsEnabled === null
+      ? 'Tap to open'
+      : ctx.devOptionsEnabled
+        ? 'On · opens Developer options'
+        : 'Off · opens Software information';
 
   return (
     <FlexWidget

@@ -37,13 +37,13 @@ src/platform/openers.ts
 
 Targets: `developerOptions` and `wirelessDebugging`.
 
-When developer options are off, Samsung opens Software information and asks Settings to scroll to the Build number row. Other Android devices open About phone the same way. The main Settings screen is the last resort. The toast on those steps is "Tap Build number 7 times".
+When developer options are off, Samsung tries several Software information routes, then About phone, then Settings. A route counts only when the package manager can see an exported activity and `startActivity` returns. The attempt that started is stored so the in-app screen can show it. Other Android devices open About phone and highlight Build number.
 
 ## Native runner
 
 `AttemptRunner.kt` is the only code that calls `startActivity`. It re-reads whether developer options are enabled at tap time and skips steps that do not match. It cannot add steps the widget plan already dropped. Opening the app asks placed widgets to re-render.
 
-The runner only starts Settings screens. A package it does not already accept is skipped, and only the Build number highlight extras are copied onto the intent.
+The runner only starts Settings screens. A package it does not already accept is skipped. It copies the Build number highlight extras, and the Software information fragment extra only for the two known Samsung fragment classes. If that fragment cannot be attached, the attempt is skipped instead of opening About phone and calling it a success.
 
 ## iOS
 

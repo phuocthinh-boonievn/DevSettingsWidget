@@ -4,6 +4,9 @@ import {
   BUILD_NUMBER_PREFERENCE_KEY,
   DEV_OPTIONS_ACTION,
   OPENER_TABLE,
+  SAMSUNG_ABOUT_HINT,
+  SAMSUNG_SOFTWARE_FRAGMENTS,
+  SAMSUNG_SOFTWARE_ROW_KEY,
   SETTINGS_HIGHLIGHT,
   entryMatches,
   highlightPreferenceExtras,
@@ -27,20 +30,31 @@ const ids = (c: DeviceContext, target: Parameters<typeof selectOpeners>[1] = 'de
 describe('selectOpeners — Samsung S26 Ultra (Android 16 / API 36)', () => {
   const s26 = { manufacturer: 'samsung', brand: 'samsung', apiLevel: 36 };
 
+  const softwareIds = [
+    'samsung.softwareInfo.activity',
+    'samsung.softwareInfo.legacyFragment',
+    'samsung.softwareInfo.altActivity',
+    'samsung.softwareInfo.action',
+    'samsung.softwareInfo.myDeviceFragment',
+    'samsung.softwareInfo.deviceInfoFragment',
+  ];
+
   it('dev options ON: public intent first, then Samsung component, Settings last', () => {
     expect(ids(ctx({ ...s26, devOptionsEnabled: true }))).toEqual([
       'android.devOptions.action',
       'samsung.devOptions.component',
+      'samsung.aboutPhone',
       'android.deviceInfo',
       'android.settings',
       'default.appSettings',
     ]);
   });
 
-  it('dev options OFF: Software information with Build number highlight, then About phone, then Settings', () => {
+  it('dev options OFF: software-info candidates, then About phone, then Settings', () => {
     const plan = selectOpeners(ctx({ ...s26, devOptionsEnabled: false }));
     expect(plan.attempts.map((a) => a.id)).toEqual([
-      'samsung.softwareInfo',
+      ...softwareIds,
+      'samsung.aboutPhone',
       'android.deviceInfo',
       'android.settings',
       'default.appSettings',
@@ -51,28 +65,38 @@ describe('selectOpeners — Samsung S26 Ultra (Android 16 / API 36)', () => {
     if (software?.kind === 'androidIntent') {
       expect(software.packageName).toBe('com.android.settings');
       expect(software.className).toBe('com.android.settings.Settings$SoftwareInformationActivity');
-      expect(software.extras).toEqual(highlight);
+      expect(software.extras?.strings?.[SETTINGS_HIGHLIGHT.SHOW_FRAGMENT]).toBe(SAMSUNG_SOFTWARE_FRAGMENTS.modern);
+      expect(software.extras?.strings?.[SETTINGS_HIGHLIGHT.FRAGMENT_ARGS_KEY]).toBe('build_number');
+      expect(software.extras?.bundles).toEqual(highlight.bundles);
       expect(software.hint).toBe(BUILD_NUMBER_HINT);
     }
-    const about = plan.attempts[1];
+    const legacy = plan.attempts[1];
+    expect(legacy?.kind === 'androidIntent' && legacy.extras?.strings?.[SETTINGS_HIGHLIGHT.SHOW_FRAGMENT]).toBe(
+      SAMSUNG_SOFTWARE_FRAGMENTS.legacy,
+    );
+    const viaAbout = plan.attempts.find((a) => a.id === 'samsung.softwareInfo.myDeviceFragment');
+    expect(viaAbout?.hint).toMatch(/Software information/);
+    expect(viaAbout?.hint).not.toBe(BUILD_NUMBER_HINT);
+    const about = plan.attempts.find((a) => a.id === 'samsung.aboutPhone');
     expect(about?.kind).toBe('androidIntent');
     if (about?.kind === 'androidIntent') {
       expect(about.action).toBe('android.settings.DEVICE_INFO_SETTINGS');
       expect(about.className).toBeUndefined();
-      expect(about.extras).toEqual(highlight);
-      expect(about.hint).toBe(BUILD_NUMBER_HINT);
+      expect(about.extras).toEqual(highlightPreferenceExtras(SAMSUNG_SOFTWARE_ROW_KEY));
+      expect(about.hint).toBe(SAMSUNG_ABOUT_HINT);
+      expect(about.hint).not.toBe(BUILD_NUMBER_HINT);
     }
-    expect(highlight.strings?.[SETTINGS_HIGHLIGHT.FRAGMENT_ARGS_KEY]).toBe('build_number');
-    expect(highlight.bundles?.[SETTINGS_HIGHLIGHT.SHOW_FRAGMENT_ARGS]?.[SETTINGS_HIGHLIGHT.FRAGMENT_ARGS_KEY]).toBe(
-      'build_number',
-    );
+    const aboutIndex = plan.attempts.findIndex((a) => a.id === 'samsung.aboutPhone');
+    const lastSoftware = Math.max(...softwareIds.map((id) => plan.attempts.findIndex((a) => a.id === id)));
+    expect(lastSoftware).toBeLessThan(aboutIndex);
   });
 
   it('dev options UNKNOWN (no native module): keeps the full chain', () => {
     expect(ids(ctx({ ...s26, devOptionsEnabled: null }))).toEqual([
       'android.devOptions.action',
       'samsung.devOptions.component',
-      'samsung.softwareInfo',
+      ...softwareIds,
+      'samsung.aboutPhone',
       'android.deviceInfo',
       'android.settings',
       'default.appSettings',
@@ -249,7 +273,12 @@ describe('runPlan / serialization', () => {
     };
     const res = await runPlan(selectOpeners(s26On), deps);
     expect(res.opened?.id).toBe('android.deviceInfo');
-    expect(res.tried).toEqual(['android.devOptions.action', 'samsung.devOptions.component', 'android.deviceInfo']);
+    expect(res.tried).toEqual([
+      'android.devOptions.action',
+      'samsung.devOptions.component',
+      'samsung.aboutPhone',
+      'android.deviceInfo',
+    ]);
     expect(res.hint).toMatch(/Build number/);
   });
 
@@ -274,6 +303,7 @@ describe('runPlan / serialization', () => {
     expect(json.map((a: { id: string }) => a.id)).toEqual([
       'android.devOptions.action',
       'samsung.devOptions.component',
+      'samsung.aboutPhone',
       'android.deviceInfo',
       'android.settings',
     ]);
@@ -284,13 +314,11 @@ describe('runPlan / serialization', () => {
 
     const off = selectOpeners(ctx({ manufacturer: 'samsung', apiLevel: 36, devOptionsEnabled: false }));
     const offJson = JSON.parse(serializeAndroidPlan(off));
-    expect(offJson.map((a: { id: string }) => a.id)).toEqual([
-      'samsung.softwareInfo',
-      'android.deviceInfo',
-      'android.settings',
-    ]);
+    expect(offJson[0].id).toBe('samsung.softwareInfo.activity');
+    expect(offJson[0].label).toBe('Software information');
     expect(offJson[0].className).toBe('com.android.settings.Settings$SoftwareInformationActivity');
-    expect(offJson[0].extras).toEqual(highlightPreferenceExtras('build_number'));
+    expect(offJson[0].extras.strings[':settings:show_fragment']).toBe(SAMSUNG_SOFTWARE_FRAGMENTS.modern);
     expect(offJson[0].hint).toBe(BUILD_NUMBER_HINT);
+    expect(offJson.map((a: { id: string }) => a.id)).toContain('samsung.aboutPhone');
   });
 });
